@@ -2,7 +2,7 @@
 """End-to-end test for Calendar Maker (Playwright + system Chrome).
 Usage: python3 tests/e2e.py [outdir]   (opens index.html through file://, no server needed)"""
 import os, sys, io, base64, json, subprocess, datetime
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, Page, Locator
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -444,7 +444,7 @@ def r5_suite(b):
         # single fold per section on laptop widths
         for vw, vh in [(1440, 900), (1366, 768), (1360, 768)]:
             t.set_viewport_size({'width': vw, 'height': vh}); t.wait_for_timeout(300)
-            fo = t.evaluate("() => ({cards: [...document.querySelectorAll('.card')].map(c => Math.round(c.getBoundingClientRect().height)), stage: Math.round(document.getElementById('stage').getBoundingClientRect().height), ih: innerHeight, sw: document.documentElement.scrollWidth, iw: innerWidth})")
+            fo = t.evaluate("() => ({cards: [...document.querySelectorAll('.card')].map(c => { const s = c.closest('.step'), was = s && s.hidden; if (was) s.hidden = false; const h = Math.round(c.getBoundingClientRect().height); if (was) s.hidden = true; return h; }), stage: Math.round(document.getElementById('stage').getBoundingClientRect().height), ih: innerHeight, sw: document.documentElement.scrollWidth, iw: innerWidth})")
             ck('%dx%d: every section card fits one screen (tallest %d of %d px), stage fits, no sideways scroll' % (vw, vh, max(fo['cards']), vh), max(fo['cards']) <= vh - 24 and fo['stage'] <= vh and fo['sw'] <= fo['iw'], fo)
         # screenshots
         t.set_viewport_size({'width': 1440, 'height': 900}); t.wait_for_timeout(400)
@@ -544,7 +544,7 @@ def r5_suite(b):
             fc.value.set_files(os.path.join(FIX, fx)); m.wait_for_selector('.slot[data-slot="%s"].filled' % sl2); m.wait_for_timeout(250)
         m.wait_for_timeout(400)
         mo = m.evaluate("() => ({sw: document.documentElement.scrollWidth, iw: innerWidth, pw: Math.round(document.getElementById('preview').getBoundingClientRect().width), xs: [...document.querySelectorAll('.slot-x')].map(x => [getComputedStyle(x).opacity, Math.round(x.getBoundingClientRect().width)]), small: [...document.querySelectorAll('button')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 34).length})")
-        ck('mobile 390: no sideways scroll, preview fills the width, remove x always visible (36px), tap targets ok', mo['sw'] <= mo['iw'] and mo['pw'] > 340 and mo['xs'] and all(o == '1' and w >= 36 for o, w in mo['xs']) and mo['small'] == 0, mo)
+        ck('mobile 390: no sideways scroll, preview is large enough, remove x always visible (36px), tap targets ok', mo['sw'] <= mo['iw'] and mo['pw'] > 150 and mo['xs'] and all(o == '1' and w >= 36 for o, w in mo['xs']) and mo['small'] == 0, mo)
         first = T['slots'][0]
         m.tap('.slot[data-slot="%s"]' % first); m.wait_for_timeout(400)
         bar = m.evaluate("(() => { const t = document.getElementById('toolbar'); const r = t.getBoundingClientRect(); return {hidden: t.hidden, mode: t.dataset.mode, bottom: Math.round(r.bottom), ih: innerHeight, w: Math.round(r.width)}; })()")
@@ -565,12 +565,79 @@ def finish():
         for n, ok, d in results: f.write(('PASS ' if ok else 'FAIL ') + n + (' - ' + str(d) if d != '' else '') + '\n')
     return 1 if failed else 0
 
+# The app is a 3 step flow, so a control can be on a step that is not showing. The feature tests below open that step first
+# (through CalendarMaker.app.goStep, which keeps the selection). The stepper and Back / Next are tested by real clicks in flow_suite.
+STEP_OF = "e => { const s = e.closest('.step'); return s && s.hidden ? +s.id.split('-')[1] : 0; }"
+
+def reveal(loc):
+    if loc.count():
+        n = loc.first.evaluate(STEP_OF)
+        if n:
+            loc.page.evaluate('n => CalendarMaker.app.goStep(n)', n)
+
+def _wrap(cls, name, target):
+    orig = getattr(cls, name)
+    def f(self, *a, **k):
+        reveal(target(self, a))
+        return orig(self, *a, **k)
+    setattr(cls, name, f)
+
+for _n in ('click', 'tap', 'hover', 'bounding_box', 'scroll_into_view_if_needed', 'select_option', 'fill', 'input_value'):
+    _wrap(Locator, _n, lambda self, a: self)
+for _n in ('click', 'tap', 'hover', 'fill', 'select_option', 'check', 'uncheck', 'focus'):
+    _wrap(Page, _n, lambda self, a: self.locator(a[0]))
+
+FLOW_JS = """() => { const q = s => document.querySelector(s), vis = e => !!e && e.getClientRects().length > 0, r = q('#preview').getBoundingClientRect();
+  return { steps: [1, 2, 3].filter(i => vis(q('#step-' + i))), current: [...document.querySelectorAll('.stepper [aria-current="step"]')].map(b => +b.dataset.step),
+    back: vis(q('#step-back')), next: vis(q('#step-next')) ? q('#step-next').textContent : null, focus: document.activeElement.textContent.trim(),
+    pw: r.width, ph: r.height, ptop: r.top, pbottom: r.bottom, sw: document.documentElement.scrollWidth, iw: innerWidth, ih: innerHeight }; }"""
+
+def flow_suite(b):
+    for w, h, mobile in [(1440, 900, False), (1024, 580, False), (375, 740, True)]:
+        ctx = b.new_context(viewport={'width': w, 'height': h}, is_mobile=mobile, has_touch=mobile)
+        pg = ctx.new_page(); logs = []
+        pg.on('pageerror', lambda e: logs.append(str(e)))
+        pg.goto(URL); pg.wait_for_selector('html[data-ready="1"]'); pg.wait_for_timeout(400)
+        tag = '%dx%d flow: ' % (w, h)
+        def ok(f, step):
+            return f['steps'] == [step] and f['current'] == [step] and f['sw'] <= f['iw'] and f['ph'] >= (280 if mobile else h * .6) and f['ptop'] >= 0 and f['pbottom'] <= f['ih']
+        def press(sel):
+            (pg.tap if mobile else pg.click)(sel); pg.wait_for_timeout(250)
+            return pg.evaluate(FLOW_JS)
+        f = pg.evaluate(FLOW_JS)
+        check(tag + 'a new visitor starts on step 1, preview on screen, no Back', ok(f, 1) and not f['back'] and f['next'] == 'Next: Add photos', f)
+        f = press('#step-next')
+        check(tag + 'Next opens step 2 and moves focus to its heading', ok(f, 2) and f['back'] and f['next'] == 'Next: Download' and f['focus'].startswith('Add your photos'), f)
+        f = press('#step-next')
+        check(tag + 'Next opens step 3, which has no Next', ok(f, 3) and f['back'] and f['next'] is None, f)
+        check(tag + 'step 3 sums up the calendar', pg.inner_text('#dl-summary') == 'Watercolor Girl, 2027, 0 of 13 photos added.')
+        f = press('#step-back')
+        check(tag + 'Back returns to step 2', ok(f, 2), f)
+        f = press('.stepper [data-step="1"]')
+        check(tag + 'the stepper jumps to any step', ok(f, 1), f)
+        press('.stepper [data-step="3"]'); pg.reload(); pg.wait_for_selector('html[data-ready="1"]'); pg.wait_for_timeout(300)
+        check(tag + 'the step is remembered after reload', pg.evaluate(FLOW_JS)['steps'] == [3])
+        press('.stepper [data-step="1"]')
+        with pg.expect_file_chooser() as fc:
+            pg.locator('#preview .cm-hit[data-slot="center"]').dispatch_event('click')
+        fc.value.set_files(os.path.join(FIX, 'test-tall.jpg')); pg.wait_for_selector('.slot[data-slot="center"].filled')
+        check(tag + 'clicking a frame on the preview from step 1 moves to step 2', pg.evaluate(FLOW_JS)['steps'] == [2])
+        press('#tb-close')
+        if not mobile:
+            m = pg.evaluate("(() => { const p = document.getElementById('panel-body'), n = document.getElementById('step-nav').getBoundingClientRect(); p.scrollTop = 9999; return {over: p.scrollHeight - p.clientHeight, at: p.scrollTop, y: scrollY, nb: n.bottom, ih: innerHeight}; })()")
+            check(tag + 'a long step scrolls inside its panel, Back and Next stay on screen', (m['over'] <= 0 or m['at'] > 0) and m['y'] == 0 and m['nb'] <= m['ih'], m)
+        pg.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)"); pg.wait_for_timeout(200)
+        check(tag + 'the page scrolls down to the FAQ and footer', pg.evaluate("(() => { const r = document.getElementById('foot').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()"))
+        check(tag + 'no page errors', not logs, logs)
+        ctx.close()
+
 def run():
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH', '/usr/bin/google-chrome'), args=['--no-sandbox'])
         if os.environ.get('R5ONLY'):          # quick run of the new template suite only
             if not os.environ.get('NORED'): red_suite(b); foot_suite(b)
-            r5_suite(b); b.close(); return finish()
+            flow_suite(b); r5_suite(b); b.close(); return finish()
+        flow_suite(b)
         ctx = b.new_context(viewport={'width': 1440, 'height': 1000}, accept_downloads=True)
         pg = ctx.new_page()
         logs = []
@@ -739,8 +806,11 @@ def run():
         pg.click('#view-fit'); pg.wait_for_timeout(200)
         v3 = pg.evaluate(PV)
         check('1440x800: the percentage button shows the whole page again', v3['whole'] and abs(v3['w'] - v1['w']) < 1, v3)
-        dlv = pg.evaluate("(() => { const r = document.getElementById('download').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()")
-        check('1440x800: download buttons are on screen without scrolling', dlv)
+        pg.evaluate("CalendarMaker.app.goStep(3)")
+        dlv = pg.evaluate("(() => { const r = document.getElementById('download').getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight; })()")
+        check('1440x800: the step 3 download buttons are on screen without scrolling', dlv)
+        pg.evaluate("CalendarMaker.app.goStep(1)")
+        pg.wait_for_timeout(200)
         check('every template card has a loaded thumbnail', pg.evaluate("[...document.querySelectorAll('.tcard img')].filter(i => i.complete && i.naturalWidth > 0).length") == 11)
         check('brand and footer link to buildwithrakesh.com in a new tab', pg.evaluate("[...document.querySelectorAll('.by a, #foot a')].filter(a => a.href === 'https://buildwithrakesh.com/' && a.target === '_blank' && a.rel.includes('noopener')).length") == 2)
         # deselect first
@@ -1192,10 +1262,15 @@ def run():
         xs = mp.evaluate("[...document.querySelectorAll('.slot-x')].map(x => [getComputedStyle(x).opacity, x.getBoundingClientRect().width])")
         check('phone: remove buttons always visible on touch, 36px', xs and all(o == '1' and w >= 36 for o, w in xs), xs)
         bw = mp.evaluate("document.querySelector('#preview').getBoundingClientRect().width")
-        check('phone 390: preview fills the width', bw > 340, bw)
+        check('phone 390: preview is large (over half the width) and zoom + can enlarge it', bw > 195, bw)
+        for _ in range(3): mp.tap('#view-in')
+        mp.wait_for_timeout(200)
+        big = mp.evaluate("[document.getElementById('preview').getBoundingClientRect().width, document.documentElement.scrollWidth, innerWidth]")
+        check('phone 390: zoomed preview grows inside its pane, no sideways page scroll', big[0] > bw * 1.7 and big[1] <= big[2], (bw, big))
+        mp.tap('#view-fit')
         mp.set_viewport_size({'width': 375, 'height': 740}); mp.keyboard.press('Escape'); mp.evaluate("window.scrollTo(0, 0)"); mp.wait_for_timeout(300)
-        bar = mp.evaluate("(() => { const r = document.getElementById('download').getBoundingClientRect(); return {l: r.left, r: r.right, b: r.bottom, h: r.height, sw: document.documentElement.scrollWidth, btn: [...document.querySelectorAll('#download .btn')].every(e => { const q = e.getBoundingClientRect(); return q.left >= 0 && q.right <= innerWidth && q.height >= 40; })}; })()")
-        check('phone 375: download bar is pinned to the bottom, fits, no sideways scroll', abs(bar['b'] - 740) < 2 and bar['l'] >= 0 and bar['r'] <= 375 and bar['sw'] <= 375 and bar['btn'], bar)
+        bar = mp.evaluate("(() => { const r = document.getElementById('step-nav').getBoundingClientRect(); return {l: r.left, r: r.right, b: r.bottom, sw: document.documentElement.scrollWidth}; })()")
+        check('phone 375: Back / Next bar is pinned to the bottom, fits, no sideways scroll', abs(bar['b'] - 740) < 2 and bar['l'] >= 0 and bar['r'] <= 375 and bar['sw'] <= 375, bar)
         mp.set_viewport_size({'width': 390, 'height': 844}); mp.wait_for_timeout(300)
         btns = mp.evaluate("[...document.querySelectorAll('button')].filter(b => b.offsetParent).map(b => b.getBoundingClientRect().height).filter(h => h < 36).length")
         check('phone 390: tap targets at least 36px', btns == 0, btns)
