@@ -4,7 +4,7 @@
   var CM = window.CalendarMaker;
   var $ = function (id) { return document.getElementById(id); };
 
-  var DEFAULTS = { templateId: 'watercolor-girl', year: 2027, weekStart: 0, format: 'phone', paper: 'A3', placeholders: true, title: '', toolbarMin: false, toolbarPos: null, pillPos: null, opts: {}, exportPages: 'all' };
+  var DEFAULTS = { templateId: 'watercolor-girl', year: 2027, weekStart: 0, format: 'phone', paper: 'A3', placeholders: true, title: '', step: 1, toolbarMin: false, toolbarPos: null, pillPos: null, opts: {}, exportPages: 'all' };
   var state = {};
   var photos = {};          /* "templateId/slotId" -> { blob, url, w, h, zoom, px, py, name } */
   var selected = null;
@@ -128,6 +128,7 @@
       box.appendChild(cell);
     });
     $('photo-count').textContent = n + ' of ' + t.slots.length;
+    renderSummary();
   }
 
   /* ---------- photo toolbar: docked top right or dragged anywhere (desktop), bottom bar (phone) ---------- */
@@ -350,8 +351,7 @@
     var pane = $('preview-pane').getBoundingClientRect();
     var top = Math.max(12, pane.top) + 8;
     tb.style.top = Math.round(top) + 'px';
-    var above = $('download').getBoundingClientRect().top - top - 8;   /* keep the download bar clear when the tools fit above it */
-    tb.style.maxHeight = Math.max(120, above >= tb.scrollHeight + 2 ? above : ih - top - 12) + 'px';
+    tb.style.maxHeight = Math.max(120, ih - top - 12) + 'px';
     tb.style.left = Math.round(stage.right - 8 - tb.offsetWidth) + 'px';
   }
 
@@ -369,8 +369,8 @@
     }
     if (!desktopMQ.matches) {
       var r = hit.getBoundingClientRect();
-      var bottom = window.innerHeight - (tb.hidden ? downloadBarHeight() : tb.offsetHeight) - 8;
-      if (r.top >= 8 && r.bottom <= bottom) return;
+      var bottom = window.innerHeight - (tb.hidden ? navBarHeight() : tb.offsetHeight) - 8;
+      if (r.top >= document.querySelector('.top').offsetHeight && r.bottom <= bottom) return;
       window.scrollBy(0, r.top + r.height / 2 - bottom / 2);
       return;
     }
@@ -424,8 +424,8 @@
     $('view-out').disabled = viewZoom <= 1;
     $('view-in').disabled = viewZoom >= 3;
   }
-  /* phones: the download bar is fixed to the bottom of the screen */
-  function downloadBarHeight() { return desktopMQ.matches ? 0 : $('download').offsetHeight; }
+  /* phones: Back / Next are fixed to the bottom of the screen, the stepper to the top */
+  function navBarHeight() { return desktopMQ.matches ? 0 : $('step-nav').offsetHeight; }
 
   /* ---------- transform: one entry point for sliders, drag, wheel, pinch, keys ---------- */
   function clampT(p) {
@@ -557,10 +557,44 @@
     });
   }
 
-  function renderAll() { renderTemplates(); renderControls(); renderSlots(); renderEditor(); renderNow(); }
+  /* ---------- steps: 1 template, 2 photos and layout, 3 download. The preview is shared by all three. ---------- */
+  var STEP_NEXT = ['Next: Add photos', 'Next: Download'];
+  function renderStep() {
+    var n = state.step;
+    document.body.setAttribute('data-step', n);
+    [1, 2, 3].forEach(function (i) { $('step-' + i).hidden = i !== n; });
+    Array.prototype.forEach.call(document.querySelectorAll('.stepper button'), function (b) {
+      if (+b.dataset.step === n) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+    });
+    $('step-back').hidden = n === 1;
+    $('step-next').hidden = n === 3;
+    if (n < 3) $('step-next').textContent = STEP_NEXT[n - 1];
+    renderSummary();
+  }
+  function renderSummary() {
+    var filled = tpl().slots.filter(function (s) { return photos[pkey(s.id)]; }).length;
+    $('dl-summary').textContent = tpl().name + ', ' + state.year + ', ' + filled + ' of ' + tpl().slots.length + ' photos added.';
+  }
+  /* byUser: the person asked for this step, so bring its top into view and move focus to its heading */
+  function goStep(n, byUser) {
+    n = Math.max(1, Math.min(3, n));
+    if (byUser && selected) deselect();
+    var changed = n !== state.step;
+    state.step = n;
+    if (changed) saveSettings();
+    renderStep();
+    if (!byUser) return;
+    $('panel-body').scrollTop = 0;
+    if (!desktopMQ.matches || window.scrollY > 0) window.scrollTo(0, 0);
+    var h = $('step-' + n).querySelector('h2');
+    if (h) h.focus({ preventScroll: true });
+  }
+
+  function renderAll() { renderStep(); renderTemplates(); renderControls(); renderSlots(); renderEditor(); renderNow(); }
 
   /* ---------- photo handling ---------- */
   function selectSlot(id, openIfEmpty, noScroll) {
+    if (state.step !== 2) goStep(2);
     var changed = selected !== id;
     if (pageOfSlot(id) != null && pageOfSlot(id) !== curPage) { curPage = pageOfSlot(id); changed = true; }
     if (changed) {
@@ -674,6 +708,7 @@
   function addFiles(files, startSlot) {
     var list = Array.prototype.filter.call(files, function (f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(f.name); });
     if (!list.length) { setStatus('That file is not an image.'); showNote('That file is not an image.', 6000); return Promise.resolve(); }
+    if (state.step !== 2) goStep(2);
     var t = tpl(), ids = t.slots.map(function (s) { return s.id; });
     var targets = [];
     if (startSlot) {
@@ -740,7 +775,7 @@
     t.innerHTML = '<span class="toast-msg"></span><button type="button" class="toast-undo" id="toast-undo">Undo</button>';
     t.querySelector('.toast-msg').textContent = msg;
     var tb = $('toolbar');
-    t.style.bottom = (desktopMQ.matches ? 20 : (tb.hidden ? downloadBarHeight() : tb.offsetHeight) + 12) + 'px';
+    t.style.bottom = (desktopMQ.matches ? 20 : (tb.hidden ? navBarHeight() : tb.offsetHeight) + 12) + 'px';
     t.hidden = false;
     $('toast-undo').addEventListener('click', function () { if (undoState) { hideToast(); undo(); } });
   }
@@ -976,6 +1011,11 @@
       var b = e.target.closest('button'); if (!b) return;
       state.format = b.dataset.v; saveSettings(); renderControls(); renderNow();
     });
+    Array.prototype.forEach.call(document.querySelectorAll('.stepper button'), function (b) {
+      b.addEventListener('click', function () { goStep(+b.dataset.step, true); });
+    });
+    $('step-back').addEventListener('click', function () { goStep(state.step - 1, true); });
+    $('step-next').addEventListener('click', function () { goStep(state.step + 1, true); });
     $('view-out').addEventListener('click', function () { setViewZoom(viewZoom - 0.25); });
     $('view-in').addEventListener('click', function () { setViewZoom(viewZoom + 0.25); });
     $('view-fit').addEventListener('click', function () { setViewZoom(1); });
@@ -1217,6 +1257,7 @@
         state.toolbarPos = okPos(s.toolbarPos);
         state.pillPos = okPos(s.pillPos);
         state.exportPages = s.exportPages === 'one' ? 'one' : 'all';
+        state.step = s.step === 2 || s.step === 3 ? s.step : 1;
         state.opts = {};
         if (s.opts && typeof s.opts === 'object') {
           Object.keys(s.opts).forEach(function (tid) {
@@ -1243,6 +1284,6 @@
     });
   }
 
-  CM.app = { state: function () { return state; }, photos: function () { return photos; }, page: function () { return curPage; }, prepPrint: function () { return prepPrint(); } };
+  CM.app = { state: function () { return state; }, photos: function () { return photos; }, page: function () { return curPage; }, prepPrint: function () { return prepPrint(); }, goStep: goStep };
   init();
 })();

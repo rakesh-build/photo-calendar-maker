@@ -17,6 +17,7 @@ You can also run it on your own computer in under a minute, see "Run it locally"
 - **Choose from 11 designs:** Watercolor Girl, Pastel Doodle, Minimal Mono, Polaroid Wall, Month per Page, Midnight Neon, Rangoli Festive, Family Collage, Chalkboard Kids, Desk Planner and Botanical Arch. Some have colour options (for example Black or Off-white, or a glow colour).
 - **Any year from 1900 to 2200** (the default is 2027). Weeks can start on Sunday or Monday.
 - **Two shapes:** Phone wallpaper (9:16) or Print poster (A3 / A4 ratio). The layout adapts to the shape.
+- **Zoom the preview** with the - and + buttons; 100% shows the whole page.
 - **Add a photo to any month** (and to the big centre or hero frame where a design has one). Click a frame, or drag photos onto it. "Add several photos" fills the empty frames in order.
 - **Move and zoom each photo** right on the calendar: drag to reposition, scroll or pinch to zoom, double-click to reset. A small toolbar has zoom buttons, sliders, Replace, Reset and Remove.
 - **Re-order photos:** drag a photo from the photo list onto another month, or use the blue handle on the calendar, or pick **Move to** in the toolbar. An empty month receives the photo, a filled month swaps with it. Zoom and position travel with the photo, and every move has an **Undo**.
@@ -34,9 +35,11 @@ You can also run it on your own computer in under a minute, see "Run it locally"
 
 ## How to use
 
-1. **Pick a design, a year and a shape** (steps 1 and 2 on the page).
-2. **Add your photos** in "3. Photos": click a month, or drag pictures in. Fine-tune each one on the calendar, and drag photos between months to re-order them.
-3. **Download** your calendar as a phone PNG, a print PNG or a PDF.
+The page walks you through three steps, with the calendar preview on screen the whole time. Use Next and Back, or click a step at the top.
+
+1. **Template:** pick a design.
+2. **Photos:** click a month (or drag pictures in), fine-tune each photo on the calendar, and drag photos between months to re-order them. Year, week start, shape and title are on this step too.
+3. **Download:** save your calendar as a phone PNG, a print PNG or a PDF.
 
 ## Run it locally
 
