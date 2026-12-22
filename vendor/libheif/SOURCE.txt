@@ -1,0 +1,5 @@
+libheif-js 1.23.7 (libheif compiled to WebAssembly), unmodified copy of libheif-wasm/libheif-bundle.js.
+Source: https://github.com/catdad-experiments/libheif-js and https://github.com/strukturag/libheif
+License: LGPL-3.0, see LICENSE in this folder.
+Used only to convert HEIC / HEIF photos in the browser. It is loaded only when such a file is added.
+To update or replace it, swap libheif-bundle.js with a newer or self-built one.
