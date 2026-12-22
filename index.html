@@ -3,8 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Calendar Maker - make your own photo calendar</title>
-<meta name="description" content="Pick a template, choose a year, add your photos and download your calendar as PNG or PDF. Everything runs in your browser.">
+<title>Free 2027 Photo Calendar Maker - Custom Printable Calendar (PNG/PDF) | Build With Rakesh</title>
+<meta name="description" content="Free 2027 calendar maker: create a custom photo calendar and download a printable 2027 calendar as PNG or PDF. No sign-up, and your photos stay on your device.">
+<link rel="canonical" href="https://calendar.buildwithrakesh.com/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://calendar.buildwithrakesh.com/">
+<meta property="og:site_name" content="Build With Rakesh">
+<meta property="og:title" content="Free 2027 Photo Calendar Maker - Custom Printable Calendar (PNG/PDF) | Build With Rakesh">
+<meta property="og:description" content="Free 2027 calendar maker: create a custom photo calendar and download a printable 2027 calendar as PNG or PDF. No sign-up, and your photos stay on your device.">
+<meta property="og:image" content="https://calendar.buildwithrakesh.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Three 2027 photo calendar designs">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Free 2027 Photo Calendar Maker - Custom Printable Calendar (PNG/PDF) | Build With Rakesh">
+<meta name="twitter:description" content="Free 2027 calendar maker: create a custom photo calendar and download a printable 2027 calendar as PNG or PDF. No sign-up, and your photos stay on your device.">
+<meta name="twitter:image" content="https://calendar.buildwithrakesh.com/og.png">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.png" type="image/png" sizes="48x48">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -15,9 +32,10 @@
         <span class="brand-mark" aria-hidden="true">&#10022;</span>
         <div>
           <h1>Calendar Maker</h1>
-          <p class="tag">Pick a template, add your photos, download. Your photos never leave this device.</p>
+          <p class="by">by <a href="https://buildwithrakesh.com" target="_blank" rel="noopener">Build With Rakesh</a></p>
         </div>
       </div>
+      <p class="tag">A free 2027 calendar maker. Make a custom photo calendar, then download it as a printable PNG or PDF. No sign-up, and your photos stay on your device.</p>
       <div id="notice" class="notice" role="status" hidden></div>
     </header>
     <section class="card s-template" aria-labelledby="h-template">
@@ -65,9 +83,10 @@
 
     <section class="stage" id="stage" aria-label="Live preview">
       <div class="stage-bar">
-        <div class="seg seg-sm" id="seg-view" role="group" aria-label="Preview size">
-          <button type="button" data-v="fit" aria-pressed="false" title="Whole calendar fits the window">Fit</button>
-          <button type="button" data-v="large" aria-pressed="true" title="Bigger preview, scrolls inside">Large</button>
+        <div class="zoom" id="view-zoom" role="group" aria-label="Preview zoom">
+          <button type="button" class="pg-btn" id="view-out" aria-label="Zoom preview out" title="Zoom preview out">&minus;</button>
+          <button type="button" class="view-level" id="view-fit" title="Show the whole page">100%</button>
+          <button type="button" class="pg-btn" id="view-in" aria-label="Zoom preview in" title="Zoom preview in">+</button>
         </div>
         <div class="pager" id="pager" role="group" aria-label="Page" hidden>
           <button type="button" class="pg-btn" id="pg-prev" aria-label="Previous month">&lsaquo;</button>
@@ -82,6 +101,22 @@
           <button type="button" id="move-handle" class="move-handle" aria-label="Move this photo to another slot" title="Drag onto another month to move or swap" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v13M1.5 8h13M8 1.5L6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </div>
       </div>
+      <section class="card s-download" id="download" aria-labelledby="h-download">
+        <h2 id="h-download">Download</h2>
+        <div class="row" id="row-export" hidden>
+          <span class="lbl" id="lbl-export">Export</span>
+          <div class="seg" role="group" aria-labelledby="lbl-export" id="seg-export">
+            <button type="button" data-v="all" aria-pressed="true">All 12 months</button>
+            <button type="button" data-v="one" aria-pressed="false">This month</button>
+          </div>
+        </div>
+        <div class="btn-col">
+          <button type="button" class="btn primary" id="dl-phone" title="PNG for phone, 1080 x 1920">Phone PNG</button>
+          <button type="button" class="btn primary" id="dl-print" title="PNG for print, A3, 2480 x 3508">Print PNG (A3)</button>
+          <button type="button" class="btn" id="dl-pdf" title="Opens the print dialog, choose Save as PDF">PDF</button>
+        </div>
+        <p id="status" class="status" role="status"></p>
+      </section>
       <div id="toolbar" class="toolbar" role="group" hidden></div>
     </section>
 
@@ -94,26 +129,33 @@
         <button type="button" class="btn ghost" id="btn-clear">Remove all photos</button>
       </div>
     </section>
-
-    <section class="card s-download" aria-labelledby="h-download">
-      <h2 id="h-download">4. Download</h2>
-      <div class="row" id="row-export" hidden>
-        <span class="lbl" id="lbl-export">Export</span>
-        <div class="seg" role="group" aria-labelledby="lbl-export" id="seg-export">
-          <button type="button" data-v="all" aria-pressed="true">All 12 months</button>
-          <button type="button" data-v="one" aria-pressed="false">This month</button>
-        </div>
-      </div>
-      <div class="btn-col">
-        <button type="button" class="btn primary" id="dl-phone">PNG for phone (1080 x 1920)</button>
-        <button type="button" class="btn primary" id="dl-print">PNG for print (A3, 2480 x 3508)</button>
-        <button type="button" class="btn" id="dl-pdf">PDF (opens the print dialog, choose "Save as PDF")</button>
-      </div>
-      <p id="status" class="status" role="status"></p>
-    </section>
   </main>
 
-  <footer class="foot" id="foot">&copy; <span id="foot-year">2026</span> &middot; Design and developed by Build with Rakesh</footer>
+  <section class="about" aria-labelledby="h-faq">
+    <h2 id="h-faq">Custom photo calendar FAQ</h2>
+    <details>
+      <summary>Is this 2027 calendar maker free?</summary>
+      <p>Yes. It is free to use, with no sign-up and no account. Every download carries a small "Design and developed by Build with Rakesh" credit line.</p>
+    </details>
+    <details>
+      <summary>Are my photos uploaded anywhere?</summary>
+      <p>No. Your photos stay on your device. The calendar is built inside your browser, and your work is saved there so it survives a reload.</p>
+    </details>
+    <details>
+      <summary>How do I print my 2027 calendar?</summary>
+      <p>Choose "Print poster", then download the A3 PNG, or use the PDF button and pick A3 or A4 paper. Take the file to any print shop or use your own printer.</p>
+    </details>
+    <details>
+      <summary>Can I use photos from my iPhone?</summary>
+      <p>Yes. JPG, PNG and iPhone HEIC photos work. HEIC files are converted inside your browser.</p>
+    </details>
+    <details>
+      <summary>Can I make a calendar for another year?</summary>
+      <p>Yes. 2027 is the default, and you can pick any year from 1900 to 2200, with weeks starting on Sunday or Monday.</p>
+    </details>
+  </section>
+
+  <footer class="foot" id="foot">&copy; <span id="foot-year">2026</span> &middot; Design and developed by <a href="https://buildwithrakesh.com" target="_blank" rel="noopener">Build with Rakesh</a></footer>
 </div>
 
 <input id="file-input" type="file" accept="image/*,.heic,.heif" hidden>

@@ -449,10 +449,8 @@ def r5_suite(b):
         # screenshots
         t.set_viewport_size({'width': 1440, 'height': 900}); t.wait_for_timeout(400)
         t.screenshot(path=os.path.join(OUT, P + '%s-desktop-1440.png' % tid))
-        t.click('#seg-view button[data-v="fit"]'); t.wait_for_timeout(400)
         t.locator('#preview').screenshot(path=os.path.join(OUT, P + '%s-preview.png' % tid))
-        t.screenshot(path=os.path.join(OUT, P + '%s-desktop-1440-fit.png' % tid))
-        t.click('#seg-view button[data-v="large"]'); t.wait_for_timeout(300)
+        t.screenshot(path=os.path.join(OUT, P + '%s-desktop-1440-b.png' % tid))
         t.set_viewport_size({'width': 1366, 'height': 768}); t.wait_for_timeout(400)
         t.screenshot(path=os.path.join(OUT, P + '%s-desktop-1366.png' % tid))
         t.set_viewport_size({'width': 1440, 'height': 900}); t.wait_for_timeout(300)
@@ -569,7 +567,7 @@ def finish():
 
 def run():
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+        b = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH', '/usr/bin/google-chrome'), args=['--no-sandbox'])
         if os.environ.get('R5ONLY'):          # quick run of the new template suite only
             if not os.environ.get('NORED'): red_suite(b); foot_suite(b)
             r5_suite(b); b.close(); return finish()
@@ -729,18 +727,22 @@ def run():
                 pg.wait_for_timeout(100)
                 pt = pg.evaluate(VIS_JS, slot)
             return pt[0], pt[1]
-        # ---- Fit / Large view switch at 1440x800 ----
-        check('1440x800: default view is Large (Fit would leave more than 35% of the column empty)', pg.evaluate("document.getElementById('stage').dataset.view") == 'large' and pg.evaluate("CalendarMaker.app.state().view") is None)
-        wl = pg.evaluate("document.getElementById('preview').getBoundingClientRect().width")
-        ovl = pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        pg.click('#seg-view button[data-v="fit"]'); pg.wait_for_timeout(200)
-        wf = pg.evaluate("document.getElementById('preview').getBoundingClientRect().width")
-        fit_whole = pg.evaluate("(() => { const r = document.getElementById('preview').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()")
-        ovf = pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        check('1440x800: Large preview is clearly bigger than Fit', wl > wf * 1.4, (wl, wf))
-        check('1440x800: Fit shows the whole calendar in the window', fit_whole)
-        check('1440x800: no horizontal page overflow in Fit and Large', ovl and ovf)
-        pg.click('#seg-view button[data-v="large"]'); pg.wait_for_timeout(200)
+        # ---- preview zoom at 1440x800: 100% is the whole page, + and - scale it ----
+        PV = "(() => { const r = document.getElementById('preview').getBoundingClientRect(), p = document.getElementById('preview-pane').getBoundingClientRect(); return {w: r.width, whole: r.top >= p.top - 1 && r.bottom <= p.bottom + 1 && r.bottom <= innerHeight, wide: document.documentElement.scrollWidth <= innerWidth}; })()"
+        v1 = pg.evaluate(PV)
+        check('1440x800: by default the whole page fits the window at 100%', v1['whole'] and v1['wide'] and pg.inner_text('#view-fit') == '100%' and pg.is_disabled('#view-out'), v1)
+        pg.click('#view-in'); pg.click('#view-in'); pg.wait_for_timeout(200)
+        v2 = pg.evaluate(PV)
+        check('1440x800: zoom + enlarges the preview inside its pane, no page overflow', abs(v2['w'] - v1['w'] * 1.5) < 3 and v2['wide'] and pg.inner_text('#view-fit') == '150%', (v1, v2))
+        pg.click('#view-out'); pg.wait_for_timeout(100)
+        check('1440x800: zoom - steps back', pg.inner_text('#view-fit') == '125%')
+        pg.click('#view-fit'); pg.wait_for_timeout(200)
+        v3 = pg.evaluate(PV)
+        check('1440x800: the percentage button shows the whole page again', v3['whole'] and abs(v3['w'] - v1['w']) < 1, v3)
+        dlv = pg.evaluate("(() => { const r = document.getElementById('download').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()")
+        check('1440x800: download buttons are on screen without scrolling', dlv)
+        check('every template card has a loaded thumbnail', pg.evaluate("[...document.querySelectorAll('.tcard img')].filter(i => i.complete && i.naturalWidth > 0).length") == 11)
+        check('brand and footer link to buildwithrakesh.com in a new tab', pg.evaluate("[...document.querySelectorAll('.by a, #foot a')].filter(a => a.href === 'https://buildwithrakesh.com/' && a.target === '_blank' && a.rel.includes('noopener')).length") == 2)
         # deselect first
         pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
         check('Escape closes the toolbar', pg.evaluate("document.getElementById('toolbar').hidden"))
@@ -881,7 +883,7 @@ def run():
 
         check('no console errors/warnings on desktop', not logs, logs)
 
-        # ---- 1024x580 (Rakesh's window): Fit / Large, docked toolbar, minimize, drag in a scrolled pane ----
+        # ---- 1024x580: preview zoom, docked toolbar, minimize, drag in a scrolled pane ----
         sctx = b.new_context(viewport={'width': 1024, 'height': 580})
         sp = sctx.new_page(); slogs = []
         sp.on('console', lambda m: slogs.append((m.type, m.text)) if m.type in ('error', 'warning') else None)
@@ -892,26 +894,21 @@ def run():
                 sp.locator('#preview .cm-hit[data-slot="%s"]' % slot).dispatch_event('click')
             fc.value.set_files(os.path.join(FIX, f)); sp.wait_for_selector('.slot[data-slot="%s"].filled' % slot)
         sp.wait_for_timeout(300)
-        check('1024x580: default view is Large', sp.evaluate("document.getElementById('stage').dataset.view") == 'large')
-        wl = sp.evaluate("document.getElementById('preview').getBoundingClientRect().width"); ovl = sp.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        sp.click('#seg-view button[data-v="fit"]'); sp.wait_for_timeout(200)
-        wf = sp.evaluate("document.getElementById('preview').getBoundingClientRect().width"); ovf = sp.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        check('1024x580: Large preview is clearly bigger than Fit', wl > wf * 1.4, (wl, wf))
-        check('1024x580: no horizontal page overflow in Fit and Large', ovl and ovf)
+        check('1024x580: whole page fits by default', sp.evaluate("(() => { const r = document.getElementById('preview').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth; })()"))
         tc = sp.evaluate(TB_CONTROLS_JS)
-        check('1024x580 Fit: toolbar docked top right, all controls fully visible', tc['allVisible'] and tc['top'] < 200 and tc['stageRight'] - tc['right'] < 20 and tc['left'] > tc['stageLeft'], tc)
-        sp.reload(); sp.wait_for_selector('html[data-ready="1"]'); sp.wait_for_timeout(300)
-        check('view choice (Fit) is remembered after reload', sp.evaluate("document.getElementById('stage').dataset.view") == 'fit')
-        sp.click('#seg-view button[data-v="large"]'); sp.wait_for_timeout(200)
-        # select May (left column, row 3) from the thumbnails: the Large pane scrolls to it
+        check('1024x580 100%: toolbar docked top right, all controls fully visible', tc['allVisible'] and tc['top'] < 200 and tc['stageRight'] - tc['right'] < 20 and tc['left'] > tc['stageLeft'], tc)
+        for _ in range(4): sp.click('#view-in')
+        sp.wait_for_timeout(200)
+        check('1024x580: zoomed to 200%, no horizontal page overflow', sp.inner_text('#view-fit') == '200%' and sp.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        # select May (left column, row 3) from the thumbnails: the zoomed pane scrolls to it
         sp.click('.slot[data-slot="m4"]'); sp.wait_for_timeout(400)
         tc = sp.evaluate(TB_CONTROLS_JS)
-        check('1024x580 Large: toolbar docked top right, all controls fully visible', tc['allVisible'] and tc['top'] < 200 and tc['stageRight'] - tc['right'] < 20 and tc['left'] > tc['stageLeft'], tc)
+        check('1024x580 zoomed: toolbar docked top right, all controls fully visible', tc['allVisible'] and tc['top'] < 200 and tc['stageRight'] - tc['right'] < 20 and tc['left'] > tc['stageLeft'], tc)
         def sstate(slot):
             return sp.evaluate("s => { const p = CalendarMaker.app.photos()['watercolor-girl/' + s]; return {zoom: p.zoom, px: p.px, py: p.py}; }", slot)
         st0 = sp.evaluate("document.getElementById('preview-pane').scrollTop")
         pt = sp.evaluate(VIS_JS, 'm4')
-        check('1024x580 Large: pane is scrolled and the selected May photo is visible and clickable', st0 > 50 and pt is not None, (st0, pt))
+        check('1024x580 zoomed: pane is scrolled and the selected May photo is visible and clickable', st0 > 0 and pt is not None, (st0, pt))
         sp.click('.slot[data-slot="center"]'); sp.wait_for_timeout(300)
         sp.evaluate("document.getElementById('preview-pane').scrollTop = 350"); sp.wait_for_timeout(150)
         pt = sp.evaluate(VIS_JS, 'center')
@@ -920,9 +917,9 @@ def run():
         for i in range(1, 9): sp.mouse.move(pt[0] + 5 * i, pt[1] - 5 * i)
         sp.mouse.up(); sp.wait_for_timeout(300)
         a1 = sstate('center'); st1 = sp.evaluate("document.getElementById('preview-pane').scrollTop")
-        check('drag works while the Large pane is scrolled (pane at 350px), pane does not move', st0 == 350 and st1 == st0 and (a1['px'] != a0['px'] or a1['py'] != a0['py']), (st0, st1, a0, a1))
+        check('drag works while the zoomed pane is scrolled (pane at 350px), pane does not move', st0 == 350 and st1 == st0 and (a1['px'] != a0['px'] or a1['py'] != a0['py']), (st0, st1, a0, a1))
         sp.mouse.move(pt[0], pt[1]); sp.mouse.wheel(0, -200); sp.wait_for_timeout(200)
-        check('wheel zoom works while the Large pane is scrolled', sstate('center')['zoom'] > a1['zoom'] and sp.evaluate("document.getElementById('preview-pane').scrollTop") == st0)
+        check('wheel zoom works while the zoomed pane is scrolled', sstate('center')['zoom'] > a1['zoom'] and sp.evaluate("document.getElementById('preview-pane').scrollTop") == st0)
         # minimize / expand
         sp.click('#tb-min'); sp.wait_for_timeout(250)
         pill = sp.evaluate("""() => { const t = document.getElementById('toolbar'), r = t.getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect();
@@ -942,7 +939,7 @@ def run():
         check('clicking the pill expands the toolbar again', not sp.evaluate("document.getElementById('toolbar').classList.contains('min')") and sp.is_visible('#sl-zoom'))
         cover = sp.evaluate("""() => { const t = document.getElementById('toolbar').getBoundingClientRect(), h = document.querySelector('#preview .cm-hit[data-slot="m1"]').getBoundingClientRect();
            return !(h.right > t.left && h.left < t.right && h.bottom > t.top && h.top < t.bottom); }""")
-        check('1024x580 Large: toolbar does not cover the selected top right slot (February)', cover)
+        check('1024x580 zoomed: toolbar does not cover the selected top right slot (February)', cover)
         sp.click('#tb-close'); sp.wait_for_timeout(150)
         check('close button still deselects', sp.evaluate("document.getElementById('toolbar').hidden") and not sp.evaluate("!!document.querySelector('#preview .cm-hit.selected')"))
         sp.wait_for_timeout(250)
@@ -1196,6 +1193,10 @@ def run():
         check('phone: remove buttons always visible on touch, 36px', xs and all(o == '1' and w >= 36 for o, w in xs), xs)
         bw = mp.evaluate("document.querySelector('#preview').getBoundingClientRect().width")
         check('phone 390: preview fills the width', bw > 340, bw)
+        mp.set_viewport_size({'width': 375, 'height': 740}); mp.keyboard.press('Escape'); mp.evaluate("window.scrollTo(0, 0)"); mp.wait_for_timeout(300)
+        bar = mp.evaluate("(() => { const r = document.getElementById('download').getBoundingClientRect(); return {l: r.left, r: r.right, b: r.bottom, h: r.height, sw: document.documentElement.scrollWidth, btn: [...document.querySelectorAll('#download .btn')].every(e => { const q = e.getBoundingClientRect(); return q.left >= 0 && q.right <= innerWidth && q.height >= 40; })}; })()")
+        check('phone 375: download bar is pinned to the bottom, fits, no sideways scroll', abs(bar['b'] - 740) < 2 and bar['l'] >= 0 and bar['r'] <= 375 and bar['sw'] <= 375 and bar['btn'], bar)
+        mp.set_viewport_size({'width': 390, 'height': 844}); mp.wait_for_timeout(300)
         btns = mp.evaluate("[...document.querySelectorAll('button')].filter(b => b.offsetParent).map(b => b.getBoundingClientRect().height).filter(h => h < 36).length")
         check('phone 390: tap targets at least 36px', btns == 0, btns)
         with mp.expect_download(timeout=60000) as dl:

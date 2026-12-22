@@ -8,9 +8,9 @@
 
 ## Try it live
 
-Live demo: https://calendar.buildwithrakesh.com (**coming soon**)
+Live: https://calendar.buildwithrakesh.com
 
-Until then, you can run it on your own computer in under a minute, see "Run it locally" below.
+You can also run it on your own computer in under a minute, see "Run it locally" below.
 
 ## What you can do
 
@@ -53,7 +53,7 @@ Works in current Chrome, Edge, Firefox and Safari.
 - The calendar is drawn as one SVG, so the preview, the PNG and the print copy always match.
 - Photos and settings are stored in the browser (IndexedDB).
 - HEIC conversion uses libheif compiled to WebAssembly, loaded only when a HEIC file is added.
-- Tests: Python with Playwright and Pillow (`python3 tests/e2e.py <output folder>`). They need Chrome, and the path in the script is set for Linux (`/usr/bin/google-chrome`), so change it on other systems. The PDF checks also need the `pdfinfo`, `pdftotext` and `pdftoppm` tools (poppler).
+- Tests: Python with Playwright and Pillow (`python3 tests/e2e.py <output folder>`). They need Chrome: the default path is the Linux one (`/usr/bin/google-chrome`), set `CHROME_PATH` on other systems. The PDF checks also need the `pdfinfo`, `pdftotext` and `pdftoppm` tools (poppler).
 
 ## License
 

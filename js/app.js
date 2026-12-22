@@ -4,7 +4,7 @@
   var CM = window.CalendarMaker;
   var $ = function (id) { return document.getElementById(id); };
 
-  var DEFAULTS = { templateId: 'watercolor-girl', year: 2027, weekStart: 0, format: 'phone', paper: 'A3', placeholders: true, title: '', view: null, toolbarMin: false, toolbarPos: null, pillPos: null, opts: {}, exportPages: 'all' };
+  var DEFAULTS = { templateId: 'watercolor-girl', year: 2027, weekStart: 0, format: 'phone', paper: 'A3', placeholders: true, title: '', toolbarMin: false, toolbarPos: null, pillPos: null, opts: {}, exportPages: 'all' };
   var state = {};
   var photos = {};          /* "templateId/slotId" -> { blob, url, w, h, zoom, px, py, name } */
   var selected = null;
@@ -61,14 +61,12 @@
     if (!t || t.status === 'soon') return;
     var fmt = CM.formats[state.format];
     document.documentElement.style.setProperty('--ratio', (fmt.W / fmt.H).toFixed(5));
-    applyView();
     $('preview').innerHTML = CM.render.buildSvg(t, state, {
       format: state.format, idPrefix: 'pv-', interactive: true, selected: selected,
       photos: currentPhotos(), showPlaceholders: state.placeholders, embedFonts: false, page: curPage
     });
     renderPager();
     positionHandle();
-    document.title = 'Calendar Maker - ' + t.name + ' ' + state.year + (t.pages ? ' - ' + CM.cal.MONTH_NAMES[curPage] : '');
     positionToolbar();
   }
 
@@ -82,7 +80,8 @@
       b.className = 'tcard' + (soon ? ' soon' : '');
       b.setAttribute('aria-pressed', String(!soon && t.id === state.templateId));
       if (soon) { b.disabled = true; b.setAttribute('aria-disabled', 'true'); }
-      b.innerHTML = '<span class="head"><strong></strong>' + (soon ? '<span class="badge">Coming soon</span>' : '') + '</span><span class="b"></span>';
+      b.title = t.blurb || '';
+      b.innerHTML = '<img class="thumb" src="thumbs/' + t.id + '.jpg" alt="" width="180" height="320"><span class="head"><strong></strong>' + (soon ? '<span class="badge">Coming soon</span>' : '') + '</span><span class="b"></span>';
       b.querySelector('strong').textContent = t.name;
       b.querySelector('.b').textContent = t.blurb || '';
       b.addEventListener('click', function () {
@@ -351,7 +350,8 @@
     var pane = $('preview-pane').getBoundingClientRect();
     var top = Math.max(12, pane.top) + 8;
     tb.style.top = Math.round(top) + 'px';
-    tb.style.maxHeight = Math.max(120, ih - top - 12) + 'px';
+    var above = $('download').getBoundingClientRect().top - top - 8;   /* keep the download bar clear when the tools fit above it */
+    tb.style.maxHeight = Math.max(120, above >= tb.scrollHeight + 2 ? above : ih - top - 12) + 'px';
     tb.style.left = Math.round(stage.right - 8 - tb.offsetWidth) + 'px';
   }
 
@@ -369,12 +369,12 @@
     }
     if (!desktopMQ.matches) {
       var r = hit.getBoundingClientRect();
-      var bottom = window.innerHeight - (tb.hidden ? 0 : tb.offsetHeight) - 8;
+      var bottom = window.innerHeight - (tb.hidden ? downloadBarHeight() : tb.offsetHeight) - 8;
       if (r.top >= 8 && r.bottom <= bottom) return;
       window.scrollBy(0, r.top + r.height / 2 - bottom / 2);
       return;
     }
-    if (currentView !== 'large') return;
+    if (viewZoom <= 1) return;               /* the whole page is on screen */
     var pane = $('preview-pane');
     var pr = pane.getBoundingClientRect(), hr = hit.getBoundingClientRect();
     var tr = tb.hidden ? null : tb.getBoundingClientRect();
@@ -406,27 +406,26 @@
     positionHandle();
   }
 
-  /* ---------- view: Fit (whole calendar in view) or Large (column width, pane scrolls) ---------- */
-  var currentView = 'fit';
-  function autoView() {
-    var stage = $('stage'), pane = $('preview-pane');
-    var fmt = CM.formats[state.format];
-    var colW = stage.clientWidth, paneH = pane.clientHeight || (window.innerHeight - 70);
-    if (!colW) return 'fit';
-    var fitW = Math.min(colW, 720, paneH * fmt.W / fmt.H);
-    return (1 - fitW / colW) > 0.35 ? 'large' : 'fit';
+  /* ---------- preview zoom: 100% shows the whole page, + and - scale it and the pane scrolls ---------- */
+  var viewZoom = 1;
+  function setViewZoom(z) {
+    viewZoom = Math.max(1, Math.min(3, z));
+    resetPanePad();
+    applyViewZoom();
+    var pane = $('preview-pane');
+    if (viewZoom === 1) { pane.scrollTop = 0; pane.scrollLeft = 0; }
+    positionToolbar(); ensureSlotVisible(); positionHandle();
   }
-  function applyView() {
-    var v = desktopMQ.matches ? (state.view || autoView()) : 'large';
-    currentView = v;
+  function applyViewZoom() {
     var stage = $('stage');
-    stage.classList.toggle('view-fit', v === 'fit');
-    stage.classList.toggle('view-large', v === 'large');
-    stage.setAttribute('data-view', v);
-    Array.prototype.forEach.call($('seg-view').querySelectorAll('button'), function (b) {
-      b.setAttribute('aria-pressed', String(b.dataset.v === v));
-    });
+    stage.style.setProperty('--pz', viewZoom);
+    stage.classList.toggle('zoomed', viewZoom > 1);
+    $('view-fit').textContent = Math.round(viewZoom * 100) + '%';
+    $('view-out').disabled = viewZoom <= 1;
+    $('view-in').disabled = viewZoom >= 3;
   }
+  /* phones: the download bar is fixed to the bottom of the screen */
+  function downloadBarHeight() { return desktopMQ.matches ? 0 : $('download').offsetHeight; }
 
   /* ---------- transform: one entry point for sliders, drag, wheel, pinch, keys ---------- */
   function clampT(p) {
@@ -741,7 +740,7 @@
     t.innerHTML = '<span class="toast-msg"></span><button type="button" class="toast-undo" id="toast-undo">Undo</button>';
     t.querySelector('.toast-msg').textContent = msg;
     var tb = $('toolbar');
-    t.style.bottom = (!desktopMQ.matches && !tb.hidden ? tb.offsetHeight + 12 : 20) + 'px';
+    t.style.bottom = (desktopMQ.matches ? 20 : (tb.hidden ? downloadBarHeight() : tb.offsetHeight) + 12) + 'px';
     t.hidden = false;
     $('toast-undo').addEventListener('click', function () { if (undoState) { hideToast(); undo(); } });
   }
@@ -977,10 +976,9 @@
       var b = e.target.closest('button'); if (!b) return;
       state.format = b.dataset.v; saveSettings(); renderControls(); renderNow();
     });
-    $('seg-view').addEventListener('click', function (e) {
-      var b = e.target.closest('button'); if (!b) return;
-      state.view = b.dataset.v; saveSettings(); resetPanePad(); applyView(); positionToolbar(); ensureSlotVisible(); positionHandle();
-    });
+    $('view-out').addEventListener('click', function () { setViewZoom(viewZoom - 0.25); });
+    $('view-in').addEventListener('click', function () { setViewZoom(viewZoom + 0.25); });
+    $('view-fit').addEventListener('click', function () { setViewZoom(1); });
     $('pg-prev').addEventListener('click', function () { setPage(curPage - 1); });
     $('pg-next').addEventListener('click', function () { setPage(curPage + 1); });
     $('pg-select').addEventListener('change', function () { setPage(parseInt($('pg-select').value, 10)); });
@@ -1144,10 +1142,10 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && selected) deselect();
     });
-    window.addEventListener('resize', function () { applyView(); positionToolbar(); positionHandle(); });
+    window.addEventListener('resize', function () { positionToolbar(); positionHandle(); });
     bindMoveHandle();
     window.addEventListener('scroll', function () { if (desktopMQ.matches) positionToolbar(); }, { passive: true });
-    if (desktopMQ.addEventListener) desktopMQ.addEventListener('change', function () { applyView(); renderEditor(); });
+    if (desktopMQ.addEventListener) desktopMQ.addEventListener('change', function () { renderEditor(); });
 
     prev.addEventListener('dragover', function (e) {
       var h = e.target.closest && e.target.closest('.cm-hit');
@@ -1214,7 +1212,6 @@
         state.paper = s.paper === 'A4' ? 'A4' : 'A3';
         state.placeholders = s.placeholders !== false;
         state.title = typeof s.title === 'string' ? s.title.slice(0, 28) : '';
-        state.view = s.view === 'fit' || s.view === 'large' ? s.view : null;
         state.toolbarMin = s.toolbarMin === true;
         var okPos = function (v) { return v && typeof v.x === 'number' && typeof v.y === 'number' && isFinite(v.x) && isFinite(v.y) ? { x: v.x, y: v.y } : null; };
         state.toolbarPos = okPos(s.toolbarPos);
@@ -1238,6 +1235,7 @@
         photos[rec.key] = { blob: v.blob, url: URL.createObjectURL(v.blob), w: v.w, h: v.h, zoom: v.zoom || 1, px: v.px || 0, py: v.py || 0, name: v.name || '' };
       });
       bind();
+      applyViewZoom();
       renderAll();
       var fonts = document.fonts && document.fonts.ready;
       if (fonts) fonts.then(function () { renderNow(); });
