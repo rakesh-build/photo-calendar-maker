@@ -38,13 +38,16 @@
       <p class="tag">A free 2027 calendar maker. Make a custom photo calendar, then download it as a printable PNG or PDF. No sign-up, and your photos stay on your device.</p>
       <div id="notice" class="notice" role="status" hidden></div>
     </header>
-    <section class="card s-template" aria-labelledby="h-template">
-      <h2 id="h-template">1. Template</h2>
+    <section class="card acc s-template" data-panel="template" aria-labelledby="h-template">
+      <h2 id="h-template" class="acc-h"><button type="button" class="acc-btn" id="p-template-btn" aria-expanded="true" aria-controls="p-template"><span class="acc-title">1. Template</span><span class="acc-sum" id="sum-template"></span><svg class="acc-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
+      <div class="acc-body" id="p-template" role="region" aria-labelledby="h-template"><div class="acc-inner">
       <div id="templates" class="templates"></div>
+      </div></div>
     </section>
 
-    <section class="card s-settings" aria-labelledby="h-settings">
-      <h2 id="h-settings">2. Year and layout</h2>
+    <section class="card acc s-settings collapsed" data-panel="settings" aria-labelledby="h-settings">
+      <h2 id="h-settings" class="acc-h"><button type="button" class="acc-btn" id="p-settings-btn" aria-expanded="false" aria-controls="p-settings"><span class="acc-title">2. Year and layout</span><span class="acc-sum" id="sum-settings"></span><svg class="acc-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
+      <div class="acc-body" id="p-settings" role="region" aria-labelledby="h-settings" inert><div class="acc-inner">
       <div class="row">
         <label class="lbl" for="year">Year</label>
         <div class="year">
@@ -79,6 +82,7 @@
       <div class="row">
         <label class="check"><input id="placeholders" type="checkbox" checked> Show placeholder art in empty slots (also in downloads)</label>
       </div>
+      </div></div>
     </section>
 
     <section class="stage" id="stage" aria-label="Live preview">
@@ -120,14 +124,16 @@
       <div id="toolbar" class="toolbar" role="group" hidden></div>
     </section>
 
-    <section class="card s-photos" aria-labelledby="h-photos">
-      <h2 id="h-photos">3. Photos <span id="photo-count" class="count"></span></h2>
+    <section class="card acc s-photos" data-panel="photos" aria-labelledby="h-photos">
+      <h2 id="h-photos" class="acc-h"><button type="button" class="acc-btn" id="p-photos-btn" aria-expanded="true" aria-controls="p-photos"><span class="acc-title">3. Photos</span><span id="photo-count" class="count"></span><svg class="acc-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
+      <div class="acc-body" id="p-photos" role="region" aria-labelledby="h-photos"><div class="acc-inner">
       <p class="hint">Click a slot (here or on the calendar) to choose a photo, or drag photos onto it. To reorder, drag a photo onto another slot. Photos are saved in this browser.</p>
       <div id="slots" class="slots"></div>
       <div class="btn-row">
         <button type="button" class="btn" id="btn-multi">Add several photos</button>
         <button type="button" class="btn ghost" id="btn-clear">Remove all photos</button>
       </div>
+      </div></div>
     </section>
   </main>
 
@@ -158,6 +164,7 @@
   <footer class="foot" id="foot">&copy; <span id="foot-year">2026</span> &middot; Design and developed by <a href="https://buildwithrakesh.com" target="_blank" rel="noopener">Build with Rakesh</a></footer>
 </div>
 
+<button type="button" id="mini" class="mini" aria-label="Go to calendar preview" hidden><span class="mini-art" id="mini-art" aria-hidden="true"></span></button>
 <input id="file-input" type="file" accept="image/*,.heic,.heif" hidden>
 <input id="file-multi" type="file" accept="image/*,.heic,.heif" multiple hidden>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

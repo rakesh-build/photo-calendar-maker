@@ -68,6 +68,49 @@
     renderPager();
     positionHandle();
     positionToolbar();
+    miniSoon();
+  }
+
+  /* ---------- phone: sticky thumbnail of the calendar, tap to scroll to the preview ---------- */
+  var miniRaf = 0;
+  function miniSoon() {
+    if (miniRaf) return;
+    miniRaf = requestAnimationFrame(function () { miniRaf = 0; renderMini(); });
+  }
+  /* shown only on phones, and only while less than half of the big preview is on screen */
+  function placeMini() {
+    var m = $('mini'), tb = $('toolbar'), toast = $('toast');
+    if (desktopMQ.matches) { m.hidden = true; return; }
+    var bar = tb.hidden ? downloadBarHeight() : tb.offsetHeight;
+    var r = $('preview').getBoundingClientRect();
+    var seen = Math.min(r.bottom, window.innerHeight - bar) - Math.max(r.top, 0);
+    m.hidden = seen >= r.height / 2;
+    /* floats just above the download bar, or above the photo tools sheet when that is open */
+    m.style.bottom = (bar + 10 + (toast.hidden ? 0 : toast.offsetHeight + 10)) + 'px';
+  }
+  function renderMini() {
+    var t = tpl();
+    if (!t || t.status === 'soon') return;
+    placeMini();
+    if (desktopMQ.matches) { $('mini-art').innerHTML = ''; return; }
+    /* own id prefix, so gradients and clips do not clash with the big preview */
+    $('mini-art').innerHTML = CM.render.buildSvg(t, state, {
+      format: state.format, idPrefix: 'mini-', interactive: false, selected: null,
+      photos: currentPhotos(), showPlaceholders: state.placeholders, embedFonts: false, page: curPage
+    });
+  }
+  function bindMini() {
+    $('mini').addEventListener('click', function () {
+      var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      $('stage').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    });
+    window.addEventListener('scroll', placeMini, { passive: true });
+    window.addEventListener('resize', miniSoon);
+    /* the bottom sheet, the toast and the panels change height without a render */
+    if (window.ResizeObserver) {
+      var ro = new ResizeObserver(placeMini);
+      [document.body, $('toolbar'), $('toast'), $('download')].forEach(function (el) { ro.observe(el); });
+    }
   }
 
   function renderTemplates() {
@@ -443,6 +486,7 @@
     var g = CM.svg.coverGeom(boxOf(img), p);
     img.setAttribute('x', g.x.toFixed(2)); img.setAttribute('y', g.y.toFixed(2));
     img.setAttribute('width', g.dw.toFixed(2)); img.setAttribute('height', g.dh.toFixed(2));
+    miniSoon();
   }
   function setTransform(id, t, opts) {
     opts = opts || {};
@@ -555,6 +599,45 @@
         b.setAttribute('aria-pressed', String(String(state[parts[1]]) === b.dataset.v));
       });
     });
+    renderPanelSums();
+  }
+
+  /* ---------- accordion panels (Template, Year and layout, Photos) ---------- */
+  /* Open or closed state is kept in localStorage so it is known before the first paint. */
+  var PANEL_KEY = 'cm-panels';
+  var PANEL_DEFAULTS = { template: true, settings: false, photos: true };
+  function readPanels() {
+    try { var v = JSON.parse(localStorage.getItem(PANEL_KEY)); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; }
+  }
+  function setPanel(sec, open, animate) {
+    var btn = sec.querySelector('.acc-btn'), body = sec.querySelector('.acc-body');
+    if (animate) {
+      sec.classList.add('anim');
+      clearTimeout(sec._animT);
+      sec._animT = setTimeout(function () { sec.classList.remove('anim'); }, 320);
+    }
+    sec.classList.toggle('collapsed', !open);
+    btn.setAttribute('aria-expanded', String(open));
+    if (open) body.removeAttribute('inert'); else body.setAttribute('inert', '');
+  }
+  function initPanels() {
+    var saved = readPanels();
+    Array.prototype.forEach.call(document.querySelectorAll('.card.acc'), function (sec) {
+      var name = sec.dataset.panel;
+      setPanel(sec, typeof saved[name] === 'boolean' ? saved[name] : PANEL_DEFAULTS[name] !== false, false);
+      sec.querySelector('.acc-btn').addEventListener('click', function () {
+        var open = sec.classList.contains('collapsed');
+        setPanel(sec, open, true);
+        var all = readPanels(); all[name] = open;
+        try { localStorage.setItem(PANEL_KEY, JSON.stringify(all)); } catch (e) { /* private mode: just not remembered */ }
+        if (desktopMQ.matches) positionToolbar();
+      });
+    });
+  }
+  function renderPanelSums() {
+    var t = tpl();
+    $('sum-template').textContent = t ? t.name : '';
+    $('sum-settings').textContent = state.year + ', ' + (state.weekStart === 1 ? 'Monday' : 'Sunday') + ' start, ' + (state.format === 'print' ? 'Print poster' : 'Phone 9:16');
   }
 
   function renderAll() { renderTemplates(); renderControls(); renderSlots(); renderEditor(); renderNow(); }
@@ -1197,6 +1280,8 @@
 
   function init() {
     injectFonts();
+    initPanels();
+    bindMini();
     $('foot-year').textContent = String(new Date().getFullYear());
     state = JSON.parse(JSON.stringify(DEFAULTS));
     CM.store.init().then(function (ok) {
